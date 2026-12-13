@@ -116,26 +116,29 @@ struct Script {
     systems: Vec<String>,
 }
 
-struct Lookup {
+pub(crate) struct Lookup {
+    pub kind: u16,
     flag: u16,
+    /// Where each subtable starts in the table.
+    pub subtables: Vec<usize>,
     mark_filtering_set: Option<u16>,
 }
 
 const USE_MARK_FILTERING_SET: u16 = 0x0010;
 
 /// The lists of a `GSUB` or `GPOS` table.
-struct Layout {
+pub(crate) struct Layout {
     name: String,
     scripts: Vec<Script>,
     /// The LangSys tables of every script.
     systems: Vec<LangSys>,
     /// The tag and the lookupListIndices of each feature.
     features: Vec<(String, Vec<u16>)>,
-    lookups: Vec<Lookup>,
+    pub lookups: Vec<Lookup>,
 }
 
 impl Layout {
-    fn read(table: &Table<'_>) -> Result<Self, Outcome> {
+    pub fn read(table: &Table<'_>) -> Result<Self, Outcome> {
         let name = table.name();
         let mut layout = Layout {
             name: name.clone(),
@@ -184,14 +187,19 @@ impl Layout {
             for offset in table.u16s(lookup_list + 2, table.u16(lookup_list)?)? {
                 let lookup = lookup_list + usize::from(offset);
                 let flag = table.u16(lookup + 2)?;
-                let subtables = usize::from(table.u16(lookup + 4)?);
+                let subtables = table.u16s(lookup + 6, table.u16(lookup + 4)?)?;
                 let mark_filtering_set = if flag & USE_MARK_FILTERING_SET == 0 {
                     None
                 } else {
-                    Some(table.u16(lookup + 6 + 2 * subtables)?)
+                    Some(table.u16(lookup + 6 + 2 * subtables.len())?)
                 };
                 layout.lookups.push(Lookup {
+                    kind: table.u16(lookup)?,
                     flag,
+                    subtables: subtables
+                        .into_iter()
+                        .map(|offset| lookup + usize::from(offset))
+                        .collect(),
                     mark_filtering_set,
                 });
             }
@@ -593,9 +601,22 @@ impl ClassDef {
 type Ranges = Vec<(String, Vec<[u16; 3]>)>;
 
 /// The Coverage tables the rules reach, each with where it is: those of
-/// the `GDEF` table.
+/// the `GDEF` table, and those of the `GSUB` subtables that
+/// [`super::gsub`] reads.
 fn coverages(font: &Sfnt<'_>) -> Result<Vec<(String, Coverage)>, Outcome> {
-    Gdef::need(font)?.coverages()
+    let gdef = Gdef::find(font)?;
+    let gsub = super::gsub::coverages(font)?;
+    if gdef.is_none() && gsub.is_none() {
+        return Err(Outcome::NotApplicable(
+            "the font has neither a 'GDEF' nor a 'GSUB' table".to_owned(),
+        ));
+    }
+    let mut found = match gdef {
+        Some(gdef) => gdef.coverages()?,
+        None => Vec::new(),
+    };
+    found.extend(gsub.into_iter().flatten());
+    Ok(found)
 }
 
 /// The ranges of each Coverage table of format 2.

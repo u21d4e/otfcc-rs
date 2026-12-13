@@ -9,34 +9,6 @@ use support::*;
 
 const NONE: [&str; 0] = [];
 
-/// `header`, then an offset to each of `children`, then the children.
-fn offsets(header: &[u16], children: &[Vec<u8>]) -> Vec<u8> {
-    let mut at = 2 * (header.len() + children.len());
-    let mut words_of = header.to_vec();
-    for child in children {
-        words_of.push(u16::try_from(at).unwrap());
-        at += child.len();
-    }
-    let mut table = words(&words_of);
-    table.extend(children.iter().flatten());
-    table
-}
-
-/// A count, a record of a tag and an offset for each of `children`, then
-/// the children: a ScriptList, a FeatureList or the records of a Script.
-fn tagged(header: &[u16], children: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
-    let mut table = words(header);
-    table.extend(u16::try_from(children.len()).unwrap().to_be_bytes());
-    let mut at = table.len() + 6 * children.len();
-    for (tag, child) in children {
-        table.extend(*tag);
-        table.extend(u16::try_from(at).unwrap().to_be_bytes());
-        at += child.len();
-    }
-    table.extend(children.iter().flat_map(|(_, child)| child));
-    table
-}
-
 /// A LangSys table: lookupOrderOffset, requiredFeatureIndex, the indices.
 fn lang_sys(order: u16, required: u16, features: &[u16]) -> Vec<u8> {
     let mut values = vec![order, required, u16::try_from(features.len()).unwrap()];
@@ -60,23 +32,11 @@ fn script(default: Option<Vec<u8>>, systems: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> 
     table
 }
 
-fn feature(lookups: &[u16]) -> Vec<u8> {
-    let mut values = vec![0, u16::try_from(lookups.len()).unwrap()];
-    values.extend(lookups);
-    words(&values)
-}
-
 /// A Lookup table with no subtable.
 fn lookup(flag: u16, set: Option<u16>) -> Vec<u8> {
     let mut values = vec![1, flag, 0];
     values.extend(set);
     words(&values)
-}
-
-/// A `GSUB` or `GPOS` table of version 1.0.
-fn layout(scripts: Vec<u8>, features: Vec<u8>, lookups: &[Vec<u8>]) -> Vec<u8> {
-    let list = offsets(&[u16::try_from(lookups.len()).unwrap()], lookups);
-    offsets(&[1, 0], &[scripts, features, list])
 }
 
 /// A table with the script `latn`, the features `kern` and `liga`, and two
@@ -105,19 +65,6 @@ fn good_layout() -> Vec<u8> {
         ),
         &[lookup(0, None), lookup(1, None)],
     )
-}
-
-fn coverage1(glyphs: &[u16]) -> Vec<u8> {
-    let mut values = vec![1, u16::try_from(glyphs.len()).unwrap()];
-    values.extend(glyphs);
-    words(&values)
-}
-
-/// A Coverage or ClassDef table of format 2.
-fn ranges(records: &[[u16; 3]]) -> Vec<u8> {
-    let mut values = vec![2, u16::try_from(records.len()).unwrap()];
-    values.extend(records.iter().flatten());
-    words(&values)
 }
 
 fn attach_list(coverage: Vec<u8>, points: &[&[u16]]) -> Vec<u8> {
@@ -213,12 +160,6 @@ fn good_gdef() -> Gdef {
         mark_classes: Some(words(&[1, 0, 2, 0, 1])),
         mark_sets: Some(mark_glyph_sets(&[coverage1(&[1])])),
     }
-}
-
-fn font_of(extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
-    let mut tables = truetype();
-    tables.extend(extra.iter().map(|(tag, table)| (**tag, table.clone())));
-    truetype_font(tables)
 }
 
 /// What a font breaks whose `GSUB` is `table`, beside a good `GDEF`.
