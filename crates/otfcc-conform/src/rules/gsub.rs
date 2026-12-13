@@ -1,5 +1,5 @@
-//! Rules of the `GSUB` chapter. The contextual subtables, of the lookup
-//! types 5 and 6, are not read.
+//! Rules of the `GSUB` chapter. [`super::context`] reads the contextual
+//! subtables, of the lookup types 5 and 6.
 use super::layout::{Coverage, Layout, Table};
 use crate::sfnt::Sfnt;
 use crate::{Checked, Document, Outcome, Requirement, Rule, Source};
@@ -107,13 +107,12 @@ fn find(font: &Sfnt<'_>) -> Result<Option<Vec<Lookup>>, Outcome> {
         for (number, &at) in lookup.subtables.iter().enumerate() {
             let place = format!("subtable {number} of the GSUB lookup {index}");
             let (kind, at) = if lookup.kind == EXTENSION {
-                let extension = (table.u16(at)?, table.u16(at + 2)?);
+                let (extension, target) = table.extension(at)?;
                 read.extensions.push(extension);
                 if extension.0 != 1 {
                     continue;
                 }
-                let offset = usize::try_from(table.u32(at + 4)?).unwrap_or(usize::MAX);
-                (extension.1, at.saturating_add(offset))
+                (extension.1, target)
             } else {
                 (lookup.kind, at)
             };

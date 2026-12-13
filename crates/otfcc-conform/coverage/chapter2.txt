@@ -40,3 +40,7 @@ ad8610b8e98a reader    all of the specified conditions must be met
 b01849f474bc prose     0000 | NULL | lookupOrderOffset, reserved, null |
 58cc5d9186f5 prose     FFFF | 0xFFFF | requiredFeatureIndex, no required features
 55c7ad1b418e judgment  This is because language-specific lookups override all default
+4a113d95ea23 elsewhere If multiple sequences start with the same glyph,
+df67da3a33ab judgment  The offsets in the seqRuleSetOffsets array must be
+f5bb7ea7cfad elsewhere If multiple sequence combinations have the same initial
+e1728f459838 judgment  The offsets in the chainedSeqRuleSetOffsets array must be
