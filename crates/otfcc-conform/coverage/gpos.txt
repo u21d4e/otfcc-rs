@@ -1,0 +1,32 @@
+# Sentences of the chapter `gpos` that no rule checks, and why.
+# scripts/conform-coverage.py reads this file and explains the reasons.
+
+6d7f5c5ad0af reader    To properly render Urdu, a text-processing client must
+fe01e34e23dd prose     A typical kerning table lists pairs of glyphs
+1f4d56ebd687 prose     As a result, corresponding changes may also be
+4d5fdb0666a5 judgment  For this reason, in a variable font, positions
+7d07d908e44b prose     The FeatureList defines all the glyph positioning features
+3d362b52007f reader    To access GPOS information, clients should use the
+25a08724e7dc prose     The LangSys table provides index numbers into the
+1102a43b2da5 reader    If a Feature Variation table is present, evaluate
+8c664325d7de reader    If valueFormat1 is set to zero (0), the
+41bd35cad4e5 reader    If valueFormat2 is set to 0, then the
+ee02b106b86c prose     If valueFormat1 in the PairPos subtable is set
+7b94dc68a6b1 prose     If valueFormat1 is set to zero (0), then
+409a1dbe2ca7 reader    If valueFormat2 is set to 0, then the
+222362fa623c prose     If both glyphs in a pair use the
+cf60133a6cae reader    The text-processing client must be aware of the
+67158d24641f reader    To identify the base glyph that combines with
+b26f6baf79b9 reader    While a text-layout client is performing any character-based
+8e8564ecb627 reader    To position a combining mark using a MarkLigPos
+bd9ae0032733 reader    To correctly access the subtables, the client must
+a44e654e9179 reader    When a layout engine encounters a GPOS type
+8deb896a2f40 reader    Proceed as though the Lookup table’s lookupType field
+4ac5440874e0 prose     to save space, only the fields that are
+ad774199d6af judgment  If a ValueRecord specifies more than one value,
+18090c441042 reader    The text-processing client must be aware of the
+7b5199f33839 prose     While a separate reference to a VariationIndex table
+0016fc6bdde5 prose     If only one coordinate requires adjustment, the offset
+7c07c3b9d551 judgment  In variable fonts, AnchorFormat3 is required to reference
+7145fa7829c5 prose     While separate VariationIndex table references are required for
+500ab41bb24f prose     Because no positioning change applies to the second

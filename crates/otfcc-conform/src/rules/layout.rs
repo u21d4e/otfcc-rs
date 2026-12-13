@@ -126,29 +126,29 @@ struct Script {
     systems: Vec<String>,
 }
 
-pub(crate) struct Lookup {
-    pub kind: u16,
+struct Lookup {
+    kind: u16,
     flag: u16,
     /// Where each subtable starts in the table.
-    pub subtables: Vec<usize>,
+    subtables: Vec<usize>,
     mark_filtering_set: Option<u16>,
 }
 
 const USE_MARK_FILTERING_SET: u16 = 0x0010;
 
 /// The lists of a `GSUB` or `GPOS` table.
-pub(crate) struct Layout {
-    pub name: String,
+struct Layout {
+    name: String,
     scripts: Vec<Script>,
     /// The LangSys tables of every script.
     systems: Vec<LangSys>,
     /// The tag and the lookupListIndices of each feature.
     features: Vec<(String, Vec<u16>)>,
-    pub lookups: Vec<Lookup>,
+    lookups: Vec<Lookup>,
 }
 
 impl Layout {
-    pub fn read(table: &Table<'_>) -> Result<Self, Outcome> {
+    fn read(table: &Table<'_>) -> Result<Self, Outcome> {
         let name = table.name();
         let mut layout = Layout {
             name: name.clone(),
@@ -216,6 +216,136 @@ impl Layout {
         }
         Ok(layout)
     }
+}
+
+/// A subtable of a lookup. For a lookup of the extension type, it is the
+/// subtable an extension subtable points to.
+pub(crate) struct Subtable {
+    pub place: String,
+    pub kind: u16,
+    /// Where the subtable starts in the table.
+    pub at: usize,
+}
+
+/// A lookup, with its extension subtables followed.
+pub(crate) struct Resolved {
+    pub index: usize,
+    pub kind: u16,
+    /// The format and the extensionLookupType of each extension subtable.
+    pub extensions: Vec<(u16, u16)>,
+    /// The subtables, but for what extension subtables of a format other
+    /// than 1 point to.
+    pub subtables: Vec<Subtable>,
+}
+
+/// The lookups of `table`, whose extension subtables are of the lookup
+/// type `extension`.
+pub(crate) fn resolved(table: &Table<'_>, extension: u16) -> Result<Vec<Resolved>, Outcome> {
+    let layout = Layout::read(table)?;
+    let mut lookups = Vec::new();
+    for (index, lookup) in layout.lookups.iter().enumerate() {
+        let mut read = Resolved {
+            index,
+            kind: lookup.kind,
+            extensions: Vec::new(),
+            subtables: Vec::new(),
+        };
+        for (number, &at) in lookup.subtables.iter().enumerate() {
+            let (kind, at) = if lookup.kind == extension {
+                let (found, target) = table.extension(at)?;
+                read.extensions.push(found);
+                if found.0 != 1 {
+                    continue;
+                }
+                (found.1, target)
+            } else {
+                (lookup.kind, at)
+            };
+            let place = format!("subtable {number} of the {} lookup {index}", layout.name);
+            read.subtables.push(Subtable { place, kind, at });
+        }
+        lookups.push(read);
+    }
+    Ok(lookups)
+}
+
+/// The lookups of the table `tag` that are of its `extension` type.
+fn extensions(
+    font: &Sfnt<'_>,
+    tag: &'static [u8; 4],
+    extension: u16,
+) -> Result<Vec<Resolved>, Outcome> {
+    let name = tag.escape_ascii();
+    let Some(table) = Table::find(font, tag)? else {
+        return Err(Outcome::NotApplicable(format!(
+            "the font has no '{name}' table"
+        )));
+    };
+    let mut lookups = resolved(&table, extension)?;
+    lookups.retain(|lookup| lookup.kind == extension);
+    if lookups.is_empty() {
+        return Err(Outcome::NotApplicable(format!(
+            "'{name}' has no lookup of the type {extension}"
+        )));
+    }
+    Ok(lookups)
+}
+
+/// The extension subtables of the table `tag` whose format is not 1.
+pub(crate) fn extension_format(font: &Sfnt<'_>, tag: &'static [u8; 4], extension: u16) -> Checked {
+    let mut failures = Vec::new();
+    for lookup in extensions(font, tag, extension)? {
+        for (number, (format, _)) in lookup.extensions.iter().enumerate() {
+            if *format != 1 {
+                failures.push(format!(
+                    "subtable {number} of the lookup {} has the format {format}",
+                    lookup.index
+                ));
+            }
+        }
+    }
+    Ok(failures)
+}
+
+/// The lookups of the table `tag` with an extension subtable that points
+/// to another extension subtable.
+pub(crate) fn extension_lookup_type(
+    font: &Sfnt<'_>,
+    tag: &'static [u8; 4],
+    extension: u16,
+) -> Checked {
+    Ok(extensions(font, tag, extension)?
+        .iter()
+        .filter(|lookup| lookup.extensions.iter().any(|found| found.1 == extension))
+        .map(|lookup| {
+            format!(
+                "the lookup {} has an extension subtable of the type {extension}",
+                lookup.index
+            )
+        })
+        .collect())
+}
+
+/// The lookups of the table `tag` whose extension subtables differ in
+/// their extensionLookupType.
+pub(crate) fn extension_types_same(
+    font: &Sfnt<'_>,
+    tag: &'static [u8; 4],
+    extension: u16,
+) -> Checked {
+    let mut failures = Vec::new();
+    for lookup in extensions(font, tag, extension)? {
+        let mut kinds: Vec<u16> = lookup.extensions.iter().map(|found| found.1).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        if kinds.len() > 1 {
+            failures.push(format!(
+                "the lookup {} has extension subtables of the types {kinds:?}",
+                lookup.index
+            ));
+        }
+    }
+    Ok(failures)
 }
 
 /// What `report` says of the `GSUB` and the `GPOS` table.
@@ -605,6 +735,15 @@ impl ClassDef {
             format => Self::Unknown(format),
         })
     }
+
+    /// The highest class the table assigns, when its format is known.
+    pub fn highest(&self) -> Option<u16> {
+        match self {
+            Self::Array(classes) => Some(classes.iter().copied().max().unwrap_or(0)),
+            Self::Ranges(ranges) => Some(ranges.iter().map(|range| range[2]).max().unwrap_or(0)),
+            Self::Unknown(_) => None,
+        }
+    }
 }
 
 /// The ranges of each table of format 2, each with where the table is.
@@ -614,9 +753,9 @@ type Ranges = Vec<(String, Vec<[u16; 3]>)>;
 type Placed<T> = Vec<(String, T)>;
 
 /// The Coverage and the ClassDef tables the rules reach, each with where
-/// it is: those of the `GDEF` table, of the `GSUB` subtables that
-/// [`super::gsub`] reads, and of the contextual subtables of `GSUB` and
-/// `GPOS`.
+/// it is: those of the `GDEF` table, of the subtables that
+/// [`super::gsub`] and [`super::gpos`] read, and of the contextual
+/// subtables of `GSUB` and `GPOS`.
 fn shared(font: &Sfnt<'_>) -> Result<(Placed<Coverage>, Placed<ClassDef>), Outcome> {
     let gdef = Gdef::find(font)?;
     let contexts = super::context::find(font)?;
@@ -630,6 +769,12 @@ fn shared(font: &Sfnt<'_>) -> Result<(Placed<Coverage>, Placed<ClassDef>), Outco
         None => (Vec::new(), Vec::new()),
     };
     coverages.extend(super::gsub::coverages(font)?.into_iter().flatten());
+    for (place, body) in super::gpos::bodies(font)?.into_iter().flatten() {
+        coverages.push((format!("the Coverage table of {place}"), body.coverage));
+        for (index, class_def) in body.class_defs.into_iter().enumerate() {
+            class_defs.push((format!("the ClassDef table {index} of {place}"), class_def));
+        }
+    }
     for context in contexts.into_iter().flatten() {
         let place = context.place;
         for (index, coverage) in context.coverages.into_iter().enumerate() {

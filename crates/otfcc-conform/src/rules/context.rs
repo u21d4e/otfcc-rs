@@ -1,6 +1,6 @@
 //! Rules of the formats the contextual lookups of `GSUB` and `GPOS` share:
 //! the sequence context and the chained sequence context subtables.
-use super::layout::{ClassDef, Coverage, Layout, Table, section};
+use super::layout::{ClassDef, Coverage, Table, resolved, section};
 use crate::sfnt::Sfnt;
 use crate::{Checked, Outcome, Requirement, Rule};
 
@@ -165,26 +165,14 @@ pub(crate) fn find(font: &Sfnt<'_>) -> Result<Option<Vec<Context>>, Outcome> {
             continue;
         };
         let contexts = found.get_or_insert_with(Vec::new);
-        let layout = Layout::read(&table)?;
-        for (index, lookup) in layout.lookups.iter().enumerate() {
-            for (number, &at) in lookup.subtables.iter().enumerate() {
-                let (kind, at) = if lookup.kind == extension {
-                    let ((format, kind), target) = table.extension(at)?;
-                    if format != 1 {
-                        continue;
-                    }
-                    (kind, target)
-                } else {
-                    (lookup.kind, at)
+        let lookups = resolved(&table, extension)?;
+        for subtable in lookups.iter().flat_map(|lookup| &lookup.subtables) {
+            if subtable.kind == plain || subtable.kind == chained {
+                let reader = Reader {
+                    table,
+                    chained: subtable.kind == chained,
                 };
-                if kind == plain || kind == chained {
-                    let reader = Reader {
-                        table,
-                        chained: kind == chained,
-                    };
-                    let place = format!("subtable {number} of the {} lookup {index}", layout.name);
-                    contexts.push(reader.read(at, place, layout.lookups.len())?);
-                }
+                contexts.push(reader.read(subtable.at, subtable.place.clone(), lookups.len())?);
             }
         }
     }

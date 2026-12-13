@@ -3,6 +3,7 @@ pub(crate) mod cmap;
 pub(crate) mod context;
 pub(crate) mod gdef;
 pub(crate) mod glyf;
+pub(crate) mod gpos;
 pub(crate) mod gsub;
 pub(crate) mod head;
 pub(crate) mod hinting;
