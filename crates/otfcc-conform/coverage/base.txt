@@ -1,0 +1,24 @@
+# Sentences of the chapter `base` that no rule checks, and why.
+# scripts/conform-coverage.py reads this file and explains the reasons.
+
+07c923a5bebd prose     As a result, corresponding changes may also be
+e99749725761 judgment  For this reason, it is recommended that, in
+19e22a221418 judgment  Baseline coordinates for scripts in the same font
+82e047022960 prose     However, the default min/max extent values specified for
+2254de726b00 prose     If a font has values for only one
+5ea7121ce9ba prose     If no baseline data is available for a
+3a2398a6c369 prose     For each script listed in the BaseScriptList table,
+6b26fed341f6 prose     For example, a glyph substitution required in a
+48240e2dd7dc judgment  For each language system requiring different min/max extent
+02972b1c4139 prose     The record should identify the language system (baseLangSysTag)
+4d7a3ae16a10 prose     If no baseline data is defined for the
+fbb3b70cf33d prose     If no default min/max extent data is defined
+d5f0e0afe71b prose     If no language system or language-specific feature min/max
+7bb04208f27f elsewhere uint16 | baseCoordCount | Number of BaseCoord tables
+3aca895decb2 judgment  Each feature that exceeds the default min/max values
+8636efb73d6e reader    Text-processing clients should use the following procedure to
+62cd277a6655 judgment  In a variable font, BaseCoordFormat3 must be used
+0a967f33c702 prose     While separate VariationIndex table references are required for
+e4f602c375ca prose     Also, a FeatMinMax record is used to specify
+008468a852f0 elsewhere Feature must be same as Tag in FeatureList
+942d3ee43e09 prose     The MinMax table includes a FeatMinMax record and
