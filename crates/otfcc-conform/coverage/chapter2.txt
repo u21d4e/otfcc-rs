@@ -1,0 +1,42 @@
+# Sentences of the chapter `chapter2` that no rule checks, and why.
+# scripts/conform-coverage.py reads this file and explains the reasons.
+
+37c50010b142 prose     The OpenType Layout tables provide typographic information for
+78458bab7977 reader    An application should use a DFLT script table
+fbff59455690 judgment  If symbols or punctuation have a Unicode script
+8899c1ecc6ec judgment  For this reason, a DFLT script table should
+b6c6034db930 reader    Under such conditions, applications should support use of
+283eb07f7d82 prose     If no language-specific behavior is defined, the langSysCount
+5691053e77e3 prose     Optionally, a LangSys table may define a required
+aa52b8a21153 prose     Only one feature index value can be specified
+9c3f46c7888b elsewhere When no required features are defined, then requiredFeatureIndex
+11871731e2a0 reader    Applications, however, may treat certain features as required
+066c37cdb46a reader    In particular, applications may treat certain features as
+b116da78928f elsewhere if no required features, set to 0xFFFF.
+caef3b8d94dd elsewhere The lookupOrderOffset field is reserved for future use.
+9eac6a1dfdcb prose     Such processing is required for correct support of
+56f19ea1eaa2 reader    Within any such feature-processing stage, however, lookups referenced
+b92bcc6678c8 prose     the precise content of the information being applied
+2feb45648b52 prose     A feature parameters table may be required or
+bb06d14988b7 prose     The length of a feature parameters table must
+cc079e230055 prose     Each format is determined by the content of
+56c1aea135e8 reader    These must also be matched in the glyph
+9cc8f1ccb0a8 elsewhere The next three bits are reserved for future
+ffeccfeae282 reader    If any of these bits is set, then
+7d821afc1e9d reader    that is, the other glyphs must be processed
+a2a8e148e721 reader    When processing glyph sequences, a lookup must ignore
+e4c3ffaf6b06 reader    The lookup must ignore any mark glyphs that
+b54f7afe6bca reader    The actions are specified for each glyph position,
+0b53ccb47c03 reader    simple glyph contexts.) Actions can be specified only
+c2f295adba19 prose     If no patterns are defined that begin with
+13cf8c546205 prose     If no patterns are defined with an input
+b59721515bc9 prose     The number of uint16 elements required will depend
+d5aa1bfb0e30 reader    When applications get an offset to a Device
+65748d2de184 judgment  Feature variation records must be ordered in the
+ad8610b8e98a reader    all of the specified conditions must be met
+278d0712e78b reader    If a layout engine encounters a condition table
+15394a59b8a5 prose     To access and display the proper glyphs for
+8d0278835b9c prose     Then the text-processing client uses a required OpenType
+b01849f474bc prose     0000 | NULL | lookupOrderOffset, reserved, null |
+58cc5d9186f5 prose     FFFF | 0xFFFF | requiredFeatureIndex, no required features
+55c7ad1b418e judgment  This is because language-specific lookups override all default
