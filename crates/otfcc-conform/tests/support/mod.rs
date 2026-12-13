@@ -220,7 +220,8 @@ pub fn cmap(records: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
 /// the string.
 pub type Name = (u16, u16, u16, u16, Vec<u8>);
 
-/// A `name` table. `language_tags` makes it version 1.
+/// A `name` table. `language_tags` is how many language tags it has, each
+/// of them "en".
 pub fn name(version: u16, records: &[Name], language_tags: Option<u16>) -> Vec<u8> {
     let count = u16::try_from(records.len()).unwrap();
     let header = 6 + 12 * records.len() + language_tags.map_or(0, |tags| 2 + 4 * usize::from(tags));
@@ -236,11 +237,14 @@ pub fn name(version: u16, records: &[Name], language_tags: Option<u16>) -> Vec<u
     if let Some(tags) = language_tags {
         table.extend(words(&[tags]));
         for _ in 0..tags {
-            table.extend(words(&[0, 0]));
+            table.extend(words(&[4, offset]));
         }
     }
     for (.., string) in records {
         table.extend(string);
+    }
+    if language_tags.is_some() {
+        table.extend(utf16("en"));
     }
     table
 }
@@ -248,8 +252,8 @@ pub fn name(version: u16, records: &[Name], language_tags: Option<u16>) -> Vec<u
 /// A version 1 `name` table whose language tags are the strings `tags`.
 pub fn name_tagged(records: &[Name], tags: &[Vec<u8>]) -> Vec<u8> {
     let mut table = name(1, records, Some(u16::try_from(tags.len()).unwrap()));
-    let mut offset =
-        u16::try_from(records.iter().map(|record| record.4.len()).sum::<usize>()).unwrap();
+    let storage = 6 + 12 * records.len() + 2 + 4 * tags.len();
+    let mut offset = u16::try_from(table.len() - storage).unwrap();
     for (i, tag) in tags.iter().enumerate() {
         let length = u16::try_from(tag.len()).unwrap();
         let at = 6 + 12 * records.len() + 2 + 4 * i;

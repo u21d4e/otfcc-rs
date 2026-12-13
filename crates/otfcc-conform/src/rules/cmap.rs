@@ -612,6 +612,71 @@ pub(crate) const GROUPS_SORTED: Rule = Rule {
     },
 };
 
+/// The is32 array of a format 8 subtable and the start, end and first glyph
+/// of each of its groups.
+type Mixed<'a> = (&'a [u8], Vec<(u32, u32, u32)>);
+
+fn mixed<'a>(subtable: &Subtable<'a>) -> Result<Mixed<'a>, ReadError> {
+    let is32 = subtable.reader(12)?.bytes(8192)?;
+    let mut r = subtable.reader(12 + 8192)?;
+    let count = r.u32()?;
+    r.require_room(count as usize, 12)?;
+    let groups = (0..count)
+        .map(|_| Ok((r.u32()?, r.u32()?, r.u32()?)))
+        .collect::<Result<_, ReadError>>()?;
+    Ok((is32, groups))
+}
+
+/// Whether is32 says that the 16-bit value `word` is the high word of a
+/// 32-bit character code.
+fn is_high_word(is32: &[u8], word: u32) -> bool {
+    is32.get(word as usize / 8)
+        .is_some_and(|byte| byte & (0x80 >> (word % 8)) != 0)
+}
+
+pub(crate) const FORMAT_8_HIGH_WORD: Rule = Rule {
+    id: "cmap/format-8-high-word",
+    source: cmap("Format 8: mixed 16-bit and 32-bit coverage"),
+    requirement: Requirement::Defined,
+    summary: "A format 8 group whose startCharCode has high 16 bits that are not zero must start with a 16-bit value that the is32 array marks as the start of a 32-bit character code.",
+    quote: "if this group is for one or more 16-bit character codes (which is determined from the is32 array), this 32-bit value will have the high 16-bits set to zero",
+    check: |font| {
+        each_subtable(font, &[8], |subtable, failures| {
+            let (is32, groups) = mixed(subtable)?;
+            for (start, _, _) in groups {
+                let high = start >> 16;
+                if high != 0 && !is_high_word(is32, high) {
+                    failures.push(format!(
+                        "the group that starts at 0x{start:X}, though is32 does not mark 0x{high:04X}"
+                    ));
+                }
+            }
+            Ok(())
+        })
+    },
+};
+
+pub(crate) const FORMAT_8_CODE_ZERO: Rule = Rule {
+    id: "cmap/format-8-code-zero",
+    source: cmap("Format 8: mixed 16-bit and 32-bit coverage"),
+    requirement: Requirement::Must,
+    summary: "A format 8 subtable must not map code point 0x0000 to a glyph while its is32 array marks 0x0000 as the high word of 32-bit character codes.",
+    quote: "A font must not have both a glyph for the code point 0x0000 and glyphs for code points with a high word of 0x0000.",
+    check: |font| {
+        each_subtable(font, &[8], |subtable, failures| {
+            let (is32, groups) = mixed(subtable)?;
+            if is_high_word(is32, 0)
+                && groups
+                    .iter()
+                    .any(|&(start, _, glyph)| start == 0 && glyph != 0)
+            {
+                failures.push("code point 0x0000 has a glyph".to_owned());
+            }
+            Ok(())
+        })
+    },
+};
+
 /// The selector and the offsets of the two tables of each VariationSelector
 /// record.
 fn selectors(subtable: &Subtable<'_>) -> Result<Vec<(u32, u32, u32)>, ReadError> {

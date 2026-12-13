@@ -450,3 +450,38 @@ fn the_characters_of_a_format_4_subtable_with_a_glyph_array_are_read() {
         ["cmap/default-uvs-in-unicode"]
     );
 }
+
+/// A format 8 subtable with `groups`, and the bit of is32 set for each of
+/// `words`.
+fn format8(groups: &[(u32, u32, u32)], words: &[usize]) -> Vec<u8> {
+    changed(grouped(8, groups), |subtable| {
+        for word in words {
+            subtable[12 + word / 8] |= 1 << (7 - word % 8);
+        }
+    })
+}
+
+#[test]
+fn a_format_8_group_above_16_bits_fails_without_its_bit_of_is32() {
+    let groups = [(0x41, 0x42, 1), (0x1_0000, 0x1_0001, 3)];
+    assert_eq!(
+        breaks(&[(2, 1, format8(&groups, &[]))]),
+        ["cmap/format-8-high-word"]
+    );
+    assert_eq!(
+        breaks(&[(2, 1, format8(&groups, &[2]))]),
+        ["cmap/format-8-high-word"]
+    );
+    assert_eq!(breaks(&[(2, 1, format8(&groups, &[1]))]), NONE);
+}
+
+#[test]
+fn a_format_8_glyph_for_code_zero_fails_beside_a_high_word_of_zero() {
+    assert_eq!(
+        breaks(&[(2, 1, format8(&[(0, 1, 1)], &[0]))]),
+        ["cmap/format-8-code-zero"]
+    );
+    assert_eq!(breaks(&[(2, 1, format8(&[(0, 1, 1)], &[]))]), NONE);
+    assert_eq!(breaks(&[(2, 1, format8(&[(1, 2, 1)], &[0]))]), NONE);
+    assert_eq!(breaks(&[(2, 1, format8(&[(0, 0, 0)], &[0]))]), NONE);
+}
