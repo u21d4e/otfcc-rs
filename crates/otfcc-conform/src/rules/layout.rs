@@ -1,6 +1,8 @@
 //! Rules of the chapter on the common layout table formats: the script,
 //! feature and lookup lists of `GSUB` and `GPOS`, and the Coverage and
 //! ClassDef tables.
+use std::collections::BTreeSet;
+
 use super::gdef::Gdef;
 use crate::sfnt::Sfnt;
 use crate::{Checked, Document, Outcome, Requirement, Rule, Source};
@@ -48,6 +50,11 @@ impl<'a> Table<'a> {
             })
     }
 
+    /// The tag at `at`.
+    pub fn tag(&self, at: usize) -> Result<String, Outcome> {
+        Ok(self.bytes::<4>(at)?.escape_ascii().to_string())
+    }
+
     pub fn u16(&self, at: usize) -> Result<u16, Outcome> {
         self.bytes(at).map(u16::from_be_bytes)
     }
@@ -90,7 +97,7 @@ impl<'a> Table<'a> {
 
     /// The tag and the offset of each record of the list at `at`: a count,
     /// then the records.
-    fn tagged(&self, at: usize) -> Result<Vec<(String, usize)>, Outcome> {
+    pub fn tagged(&self, at: usize) -> Result<Vec<(String, usize)>, Outcome> {
         (0..usize::from(self.u16(at)?))
             .map(|index| {
                 let record = at + 2 + 6 * index;
@@ -367,9 +374,25 @@ fn each(font: &Sfnt<'_>, report: fn(&Layout) -> Vec<String>) -> Checked {
     }
 }
 
+/// The tags of the scripts, then those of the features, of the `GSUB` and
+/// the `GPOS` table, if the font has either.
+pub(crate) fn tags(font: &Sfnt<'_>) -> Result<Option<[BTreeSet<String>; 2]>, Outcome> {
+    let mut tags = [BTreeSet::new(), BTreeSet::new()];
+    let mut found = false;
+    for tag in [b"GSUB", b"GPOS"] {
+        if let Some(table) = Table::find(font, tag)? {
+            found = true;
+            let layout = Layout::read(&table)?;
+            tags[0].extend(layout.scripts.into_iter().map(|script| script.tag));
+            tags[1].extend(layout.features.into_iter().map(|feature| feature.0));
+        }
+    }
+    Ok(found.then_some(tags))
+}
+
 /// The adjacent pairs of `tags` that are out of alphabetical order. Two
 /// equal tags are out of order when `strict`.
-fn unsorted(tags: &[&str], strict: bool) -> impl Iterator<Item = (String, String)> {
+pub(crate) fn unsorted(tags: &[&str], strict: bool) -> impl Iterator<Item = (String, String)> {
     tags.windows(2)
         .filter(move |pair| pair[0] > pair[1] || (strict && pair[0] == pair[1]))
         .map(|pair| (pair[0].to_owned(), pair[1].to_owned()))
