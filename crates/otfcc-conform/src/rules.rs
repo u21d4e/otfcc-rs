@@ -2,6 +2,7 @@ pub(crate) mod cff;
 pub(crate) mod cmap;
 pub(crate) mod gdef;
 pub(crate) mod glyf;
+pub(crate) mod gsub;
 pub(crate) mod head;
 pub(crate) mod hinting;
 pub(crate) mod layout;

@@ -779,3 +779,73 @@ pub fn truetype_of(glyphs: &[Vec<u8>], depth: u16) -> Tables {
     }
     tables
 }
+
+/// `header`, then an offset to each of `children`, then the children.
+pub fn offsets(header: &[u16], children: &[Vec<u8>]) -> Vec<u8> {
+    let mut at = 2 * (header.len() + children.len());
+    let mut words_of = header.to_vec();
+    for child in children {
+        words_of.push(u16::try_from(at).unwrap());
+        at += child.len();
+    }
+    let mut table = words(&words_of);
+    table.extend(children.iter().flatten());
+    table
+}
+
+/// A count, a record of a tag and an offset for each of `children`, then
+/// the children: a ScriptList, a FeatureList or the records of a Script.
+pub fn tagged(header: &[u16], children: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut table = words(header);
+    table.extend(u16::try_from(children.len()).unwrap().to_be_bytes());
+    let mut at = table.len() + 6 * children.len();
+    for (tag, child) in children {
+        table.extend(*tag);
+        table.extend(u16::try_from(at).unwrap().to_be_bytes());
+        at += child.len();
+    }
+    table.extend(children.iter().flat_map(|(_, child)| child));
+    table
+}
+
+/// A Feature table that lists `lookups`.
+pub fn feature(lookups: &[u16]) -> Vec<u8> {
+    let mut values = vec![0, u16::try_from(lookups.len()).unwrap()];
+    values.extend(lookups);
+    words(&values)
+}
+
+/// A `GSUB` or `GPOS` table of version 1.0.
+pub fn layout(scripts: Vec<u8>, features: Vec<u8>, lookups: &[Vec<u8>]) -> Vec<u8> {
+    let list = offsets(&[u16::try_from(lookups.len()).unwrap()], lookups);
+    offsets(&[1, 0], &[scripts, features, list])
+}
+
+/// A Coverage table of format 1.
+pub fn coverage1(glyphs: &[u16]) -> Vec<u8> {
+    let mut values = vec![1, u16::try_from(glyphs.len()).unwrap()];
+    values.extend(glyphs);
+    words(&values)
+}
+
+/// A Coverage or ClassDef table of format 2.
+pub fn ranges(records: &[[u16; 3]]) -> Vec<u8> {
+    let mut values = vec![2, u16::try_from(records.len()).unwrap()];
+    values.extend(records.iter().flatten());
+    words(&values)
+}
+
+/// A font with TrueType outlines and the tables `extra`.
+pub fn font_of(extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut tables = truetype();
+    tables.extend(extra.iter().map(|(tag, table)| (**tag, table.clone())));
+    truetype_font(tables)
+}
+
+/// A Lookup table of the type `kind` with `subtables`.
+pub fn lookup_of(kind: u16, subtables: &[Vec<u8>]) -> Vec<u8> {
+    offsets(
+        &[kind, 0, u16::try_from(subtables.len()).unwrap()],
+        subtables,
+    )
+}

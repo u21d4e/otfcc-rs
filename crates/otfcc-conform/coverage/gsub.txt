@@ -1,0 +1,16 @@
+# Sentences of the chapter `gsub` that no rule checks, and why.
+# scripts/conform-coverage.py reads this file and explains the reasons.
+
+b1f862a69c41 prose     See also the Required Variation Alternates ('rvrn') feature
+4930c500dff6 prose     The FeatureList defines all the glyph substitution features
+13d48d9651d3 reader    To access GSUB information, clients should use the
+be33316089de prose     The LangSys table provides index numbers into the
+44e9b3db7476 reader    If a Feature Variations table is present, evaluate
+5812f16afd13 elsewhere This must always be greater than 0.
+b98f972a3970 prose     For example, suppose that a swash capital glyph
+207689d86a83 reader    When a layout engine encounters a GSUB type
+8deb896a2f40 reader    Proceed as though the Lookup table’s lookupType field
+0c118f064baa judgment  Despite reverse order processing, the order of the
+bc3d9ca13884 elsewhere For correct substitution, the order of the glyph
+a00687aae3fb prose     The SequenceRule table contains a SequenceLookupRecord that lists
+aaf9239ea719 prose     The SequenceRule table contains a SequenceLookupRecord that lists
