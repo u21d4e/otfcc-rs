@@ -36,14 +36,28 @@ struct Attachment {
     mark_classes: Vec<u16>,
     /// How many Anchor tables the subtable has of each format.
     anchors: BTreeMap<u16, usize>,
+    /// Where each Device or VariationIndex table of the Anchor tables
+    /// starts in the table.
+    devices: Vec<usize>,
 }
 
 impl Attachment {
     /// Counts the Anchor table at `offset` from `base`, unless the offset
     /// is NULL.
     fn anchor(&mut self, table: &Table<'_>, base: usize, offset: usize) -> Result<(), Outcome> {
-        if offset != 0 {
-            *self.anchors.entry(table.u16(base + offset)?).or_default() += 1;
+        if offset == 0 {
+            return Ok(());
+        }
+        let at = base + offset;
+        let format = table.u16(at)?;
+        *self.anchors.entry(format).or_default() += 1;
+        if format == 3 {
+            for field in [at + 6, at + 8] {
+                let device = table.offset(field)?;
+                if device != 0 {
+                    self.devices.push(at + device);
+                }
+            }
         }
         Ok(())
     }
@@ -72,6 +86,7 @@ impl Attachment {
             class_count: 0,
             mark_classes: Vec::new(),
             anchors: BTreeMap::new(),
+            devices: Vec::new(),
         };
         if kind == CURSIVE {
             read.entries = usize::from(table.u16(at + 4)?);
@@ -138,6 +153,16 @@ pub(crate) fn coverages(font: &Sfnt<'_>) -> Result<Option<Vec<(String, Coverage)
         }
         coverages
     }))
+}
+
+/// Where each Device or VariationIndex table of the Anchor tables starts
+/// in the `GPOS` table.
+pub(crate) fn devices(font: &Sfnt<'_>) -> Result<Vec<usize>, Outcome> {
+    Ok(find(font)?
+        .into_iter()
+        .flatten()
+        .flat_map(|attachment| attachment.devices)
+        .collect())
 }
 
 /// What `report` says of each attachment subtable of one of `kinds`.

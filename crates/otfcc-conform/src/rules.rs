@@ -3,6 +3,7 @@ pub(crate) mod base;
 pub(crate) mod cff;
 pub(crate) mod cmap;
 pub(crate) mod context;
+pub(crate) mod device;
 pub(crate) mod gdef;
 pub(crate) mod glyf;
 pub(crate) mod gpos;
