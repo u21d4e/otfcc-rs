@@ -314,3 +314,68 @@ fn a_subfamily_of_the_four_styles_that_fs_selection_does_not_reflect_fails() {
 fn a_subfamily_outside_the_four_styles_is_not_checked() {
     assert_eq!(style_breaks("Condensed", 0x20), NONE);
 }
+
+/// What a font breaks whose `name` table has the language tag `tag`.
+fn tagged(tag: &str) -> Vec<&'static str> {
+    let records = [(0, 3, 0x8000, 1, utf16("A"))];
+    truetype_breaks(b"name", |table| {
+        *table = name_tagged(&records, &[utf16(tag)]);
+    })
+}
+
+#[test]
+fn a_language_tag_that_bcp_47_allows_passes() {
+    for tag in [
+        "en",
+        "fr-CA",
+        "zh-Hant",
+        "zh-Hant-HK",
+        "zh-cmn-Hans-CN",
+        "es-419",
+        "de-1996",
+        "sl-rozaj-biske",
+        "en-u-ca-gregory",
+        "en-US-x-twain",
+        "x-whatever",
+        "i-klingon",
+        "sgn-BE-FR",
+        "EN-us",
+    ] {
+        assert_eq!(tagged(tag), NONE, "{tag}");
+    }
+}
+
+#[test]
+fn a_language_tag_that_bcp_47_does_not_allow_fails() {
+    for tag in [
+        "",
+        "e",
+        "en_US",
+        "en-",
+        "en--US",
+        "-en",
+        "en US",
+        "abcdefghi",
+        "en-abcdefghi",
+        "en-US-u",
+        "en-u",
+        "x",
+        "en-x",
+        "en-Latn-Cyrl",
+        "en-US-GB",
+        "en-a-bb-a-cc",
+        "en-de1",
+        "é",
+    ] {
+        assert_eq!(tagged(tag), ["name/language-tag-bcp47"], "{tag:?}");
+    }
+}
+
+#[test]
+fn a_language_tag_that_is_not_utf16_is_left_to_its_own_rule() {
+    let records = [(0, 3, 0x8000, 1, utf16("A"))];
+    let font = truetype_breaks(b"name", |table| {
+        *table = name_tagged(&records, &[vec![0, 0x65, 0]]);
+    });
+    assert_eq!(font, ["name/language-tag-utf16"]);
+}

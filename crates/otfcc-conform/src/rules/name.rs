@@ -298,6 +298,129 @@ pub(crate) const LANGUAGE_TAG_UTF16: Rule = Rule {
     },
 };
 
+/// The tags of RFC 5646 that its 'langtag' production does not describe.
+const IRREGULAR_TAGS: [&str; 17] = [
+    "en-gb-oed",
+    "i-ami",
+    "i-bnn",
+    "i-default",
+    "i-enochian",
+    "i-hak",
+    "i-klingon",
+    "i-lux",
+    "i-mingo",
+    "i-navajo",
+    "i-pwn",
+    "i-tao",
+    "i-tay",
+    "i-tsu",
+    "sgn-be-fr",
+    "sgn-be-nl",
+    "sgn-ch-de",
+];
+
+/// Whether `subtag` is `lengths` characters long, all of them letters.
+fn letters(subtag: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
+    lengths.contains(&subtag.len()) && subtag.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// Whether `subtag` is `lengths` characters long, all of them letters or
+/// digits.
+fn alphanumerics(subtag: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
+    lengths.contains(&subtag.len()) && subtag.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// Whether `subtags` are those of a private-use sequence, 'x' and at least
+/// one more.
+fn private_use(subtags: &[&str]) -> bool {
+    matches!(subtags, ["x", rest @ ..]
+        if !rest.is_empty() && rest.iter().all(|subtag| alphanumerics(subtag, 1..=8)))
+}
+
+/// Whether `tag` has the syntax of a language tag of RFC 5646 and repeats
+/// neither a variant nor the singleton of an extension. Whether its subtags
+/// are registered is not looked at.
+fn well_formed(tag: &str) -> bool {
+    let tag = tag.to_ascii_lowercase();
+    if IRREGULAR_TAGS.contains(&tag.as_str()) {
+        return true;
+    }
+    let subtags: Vec<&str> = tag.split('-').collect();
+    if private_use(&subtags) {
+        return true;
+    }
+    let mut rest = subtags.as_slice();
+    let mut take = |fits: &dyn Fn(&str) -> bool| match rest {
+        [first, others @ ..] if fits(first) => {
+            rest = others;
+            Some(*first)
+        }
+        _ => None,
+    };
+    let Some(language) = take(&|subtag| letters(subtag, 2..=8)) else {
+        return false;
+    };
+    if language.len() <= 3 {
+        for _ in 0..3 {
+            if take(&|subtag| letters(subtag, 3..=3)).is_none() {
+                break;
+            }
+        }
+    }
+    take(&|subtag| letters(subtag, 4..=4));
+    take(&|subtag| {
+        letters(subtag, 2..=2) || (subtag.len() == 3 && subtag.bytes().all(|b| b.is_ascii_digit()))
+    });
+    let mut seen = Vec::new();
+    while let Some(variant) = take(&|subtag| {
+        alphanumerics(subtag, 5..=8)
+            || (alphanumerics(subtag, 4..=4) && subtag.starts_with(|c: char| c.is_ascii_digit()))
+    }) {
+        if seen.contains(&variant) {
+            return false;
+        }
+        seen.push(variant);
+    }
+    while let Some(singleton) = take(&|subtag| subtag != "x" && alphanumerics(subtag, 1..=1)) {
+        if seen.contains(&singleton) || take(&|subtag| alphanumerics(subtag, 2..=8)).is_none() {
+            return false;
+        }
+        seen.push(singleton);
+        while take(&|subtag| alphanumerics(subtag, 2..=8)).is_some() {}
+    }
+    rest.is_empty() || private_use(rest)
+}
+
+pub(crate) const LANGUAGE_TAG_BCP47: Rule = Rule {
+    id: "name/language-tag-bcp47",
+    source: name("Naming table version 1"),
+    requirement: Requirement::Must,
+    summary: "A language-tag string must have the syntax of a BCP 47 language tag and repeat no variant or extension singleton; whether its subtags are registered is not checked.",
+    quote: "The language tags must conform to IETF specification BCP 47.",
+    check: |font| {
+        let names = Names::of(font)?;
+        let Some(tags) = &names.language_tags else {
+            return Err(Outcome::NotApplicable(
+                "the 'name' table is not version 1".to_owned(),
+            ));
+        };
+        let mut failures = Vec::new();
+        for (i, &(length, offset)) in tags.iter().enumerate() {
+            let Some(string) = names.stored(length, offset) else {
+                return Err(Outcome::Undecided(format!(
+                    "language tag {i} is not inside the 'name' table"
+                )));
+            };
+            if let Some(tag) = utf16(string)
+                && !well_formed(&tag)
+            {
+                failures.push(format!("language tag {i}, {tag:?}"));
+            }
+        }
+        Ok(failures)
+    },
+};
+
 /// Whether `text` holds digits, a period and a digit.
 fn holds_version_number(text: &str) -> bool {
     text.match_indices('.').any(|(at, _)| {
