@@ -30,3 +30,4 @@ ad774199d6af judgment  If a ValueRecord specifies more than one value,
 7c07c3b9d551 judgment  In variable fonts, AnchorFormat3 is required to reference
 7145fa7829c5 prose     While separate VariationIndex table references are required for
 500ab41bb24f prose     Because no positioning change applies to the second
+b61642f15f63 prose     A class value can be zero (0), but the

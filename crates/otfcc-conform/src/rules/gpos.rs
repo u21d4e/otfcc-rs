@@ -1,6 +1,6 @@
 //! Rules of the `GPOS` chapter. [`super::context`] reads the contextual
-//! subtables, of the lookup types 7 and 8. The attachment subtables, of
-//! the lookup types 3 to 6, are read no further than their format.
+//! subtables, of the lookup types 7 and 8, and [`super::attach`] the
+//! attachment subtables, of the lookup types 3 to 6.
 use super::layout::{
     ClassDef, Coverage, Table, extension_format, extension_lookup_type, extension_types_same,
     resolved,

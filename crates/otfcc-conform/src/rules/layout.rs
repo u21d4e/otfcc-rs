@@ -775,6 +775,7 @@ fn shared(font: &Sfnt<'_>) -> Result<(Placed<Coverage>, Placed<ClassDef>), Outco
             class_defs.push((format!("the ClassDef table {index} of {place}"), class_def));
         }
     }
+    coverages.extend(super::attach::coverages(font)?.into_iter().flatten());
     for context in contexts.into_iter().flatten() {
         let place = context.place;
         for (index, coverage) in context.coverages.into_iter().enumerate() {
