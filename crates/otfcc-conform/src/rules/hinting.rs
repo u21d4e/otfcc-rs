@@ -138,6 +138,48 @@ pub(crate) const GASP_VERSION_1_FLAGS: Rule = Rule {
     },
 };
 
+pub(crate) const GASP_MVAR_RECORDS: Rule = Rule {
+    id: "gasp/mvar-records",
+    source: Source {
+        document: Document::OpenType,
+        chapter: "gasp",
+        section: "'gasp' Table and OpenType Font Variations",
+    },
+    requirement: Requirement::Must,
+    summary: "The MVAR table has value records with the tags 'gsp0' to 'gsp9' for no more than numRanges minus one records.",
+    quote: "the number of value records in the MVAR table that are associated with 'gasp' entries must never be more than numRanges minus one",
+    check: |font| {
+        let mvar = font.need(b"MVAR", 12)?;
+        let (_, records) = ranges(font)?;
+        let (size, count) = (usize::from(u16_at(mvar, 6)), usize::from(u16_at(mvar, 8)));
+        if u16_at(mvar, 0) != 1 || size < 4 {
+            return Err(Outcome::Undecided(format!(
+                "'MVAR' has the major version {} and value records of {size} bytes",
+                u16_at(mvar, 0)
+            )));
+        }
+        let Some(values) = mvar.get(12..12 + size * count) else {
+            return Err(Outcome::Undecided(format!(
+                "'MVAR' is {} bytes, and its {count} value records take {}",
+                mvar.len(),
+                12 + size * count
+            )));
+        };
+        let varied = values
+            .chunks_exact(size)
+            .filter(|record| record.starts_with(b"gsp") && record[3].is_ascii_digit())
+            .count();
+        Ok(if varied < records.len().max(1) {
+            Vec::new()
+        } else {
+            vec![format!(
+                "'MVAR' has {varied} value records for 'gasp', and 'gasp' has {} records",
+                records.len()
+            )]
+        })
+    },
+};
+
 pub(crate) const CVT_LENGTH: Rule = Rule {
     id: "cvt/length",
     source: Source {
