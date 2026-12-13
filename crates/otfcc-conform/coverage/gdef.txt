@@ -1,0 +1,7 @@
+# Sentences of the chapter `gdef` that no rule checks, and why.
+# scripts/conform-coverage.py reads this file and explains the reasons.
+
+cefd8966a6aa prose     Instead, for accurate selection, the caret should be
+cde8554ecf43 prose     When the shapes of ligature glyphs change in
+de18252b35ce judgment  In variable fonts, CaretValueFormat3 is required to reference
+7145fa7829c5 prose     While separate VariationIndex table references are required for
