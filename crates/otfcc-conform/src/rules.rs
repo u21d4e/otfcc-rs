@@ -17,4 +17,5 @@ pub(crate) mod name;
 pub(crate) mod os2;
 pub(crate) mod post;
 pub(crate) mod sfnt;
+pub(crate) mod variations;
 pub(crate) mod vertical;

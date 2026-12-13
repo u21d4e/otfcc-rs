@@ -44,3 +44,5 @@ b01849f474bc prose     0000 | NULL | lookupOrderOffset, reserved, null |
 df67da3a33ab judgment  The offsets in the seqRuleSetOffsets array must be
 f5bb7ea7cfad elsewhere If multiple sequence combinations have the same initial
 e1728f459838 judgment  The offsets in the chainedSeqRuleSetOffsets array must be
+5494e763ee3d elsewhere uint16 | minorVersion | Minor version of the FeatureVariations
+dd0452a6ddeb elsewhere uint16 | minorVersion | Minor version of the feature
