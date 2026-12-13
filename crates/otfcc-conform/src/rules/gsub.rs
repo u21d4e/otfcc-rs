@@ -1,6 +1,8 @@
 //! Rules of the `GSUB` chapter. [`super::context`] reads the contextual
 //! subtables, of the lookup types 5 and 6.
-use super::layout::{Coverage, Layout, Table};
+use super::layout::{
+    Coverage, Table, extension_format, extension_lookup_type, extension_types_same, resolved,
+};
 use crate::sfnt::Sfnt;
 use crate::{Checked, Document, Outcome, Requirement, Rule, Source};
 
@@ -86,8 +88,6 @@ impl Body {
 struct Lookup {
     index: usize,
     kind: u16,
-    /// The format and the extensionLookupType of each extension subtable.
-    extensions: Vec<(u16, u16)>,
     subtables: Vec<Subtable>,
 }
 
@@ -97,36 +97,25 @@ fn find(font: &Sfnt<'_>) -> Result<Option<Vec<Lookup>>, Outcome> {
         return Ok(None);
     };
     let mut lookups = Vec::new();
-    for (index, lookup) in Layout::read(&table)?.lookups.iter().enumerate() {
-        let mut read = Lookup {
-            index,
-            kind: lookup.kind,
-            extensions: Vec::new(),
-            subtables: Vec::new(),
-        };
-        for (number, &at) in lookup.subtables.iter().enumerate() {
-            let place = format!("subtable {number} of the GSUB lookup {index}");
-            let (kind, at) = if lookup.kind == EXTENSION {
-                let (extension, target) = table.extension(at)?;
-                read.extensions.push(extension);
-                if extension.0 != 1 {
-                    continue;
-                }
-                (extension.1, target)
-            } else {
-                (lookup.kind, at)
-            };
+    for lookup in resolved(&table, EXTENSION)? {
+        let mut subtables = Vec::new();
+        for subtable in lookup.subtables {
+            let (kind, at) = (subtable.kind, subtable.at);
             if matches!(kind, SINGLE | MULTIPLE | ALTERNATE | LIGATURE | REVERSE) {
                 let format = table.u16(at)?;
-                read.subtables.push(Subtable {
-                    place,
+                subtables.push(Subtable {
+                    place: subtable.place,
                     kind,
                     format,
                     body: Body::read(&table, at, kind, format)?,
                 });
             }
         }
-        lookups.push(read);
+        lookups.push(Lookup {
+            index: lookup.index,
+            kind: lookup.kind,
+            subtables,
+        });
     }
     Ok(Some(lookups))
 }
@@ -293,38 +282,13 @@ pub(crate) const LIGATURE_SETS_MATCH_COVERAGE: Rule = Rule {
     check: |font| mismatched(font, LIGATURE, 1, "LigatureSet tables"),
 };
 
-/// The lookups of the type 7, each with its extension subtables.
-fn extensions(font: &Sfnt<'_>) -> Result<Vec<Lookup>, Outcome> {
-    let mut lookups = lookups(font)?;
-    lookups.retain(|lookup| lookup.kind == EXTENSION);
-    if lookups.is_empty() {
-        return Err(Outcome::NotApplicable(
-            "'GSUB' has no lookup of the type 7".to_owned(),
-        ));
-    }
-    Ok(lookups)
-}
-
 pub(crate) const EXTENSION_FORMAT: Rule = Rule {
     id: "gsub/extension-format",
     source: section("Substitution extension format 1"),
     requirement: Requirement::Defined,
     summary: "The format of an extension subtable is 1.",
     quote: "Format identifier. Set to 1.",
-    check: |font| {
-        let mut failures = Vec::new();
-        for lookup in extensions(font)? {
-            for (number, (format, _)) in lookup.extensions.iter().enumerate() {
-                if *format != 1 {
-                    failures.push(format!(
-                        "subtable {number} of the lookup {} has the format {format}",
-                        lookup.index
-                    ));
-                }
-            }
-        }
-        Ok(failures)
-    },
+    check: |font| extension_format(font, b"GSUB", EXTENSION),
 };
 
 pub(crate) const EXTENSION_LOOKUP_TYPE: Rule = Rule {
@@ -333,18 +297,7 @@ pub(crate) const EXTENSION_LOOKUP_TYPE: Rule = Rule {
     requirement: Requirement::Must,
     summary: "The extensionLookupType must not be 7.",
     quote: "The extensionLookupType field must be set to any lookup type other than 7.",
-    check: |font| {
-        Ok(extensions(font)?
-            .iter()
-            .filter(|lookup| lookup.extensions.iter().any(|extension| extension.1 == 7))
-            .map(|lookup| {
-                format!(
-                    "the lookup {} has an extension subtable of the type 7",
-                    lookup.index
-                )
-            })
-            .collect())
-    },
+    check: |font| extension_lookup_type(font, b"GSUB", EXTENSION),
 };
 
 pub(crate) const EXTENSION_TYPES_SAME: Rule = Rule {
@@ -353,21 +306,7 @@ pub(crate) const EXTENSION_TYPES_SAME: Rule = Rule {
     requirement: Requirement::Must,
     summary: "The extension subtables of a lookup must have the same extensionLookupType.",
     quote: "If a lookup table uses extension subtables, then all of the extension subtables must have the same extensionLookupType.",
-    check: |font| {
-        let mut failures = Vec::new();
-        for lookup in extensions(font)? {
-            let mut kinds: Vec<u16> = lookup.extensions.iter().map(|e| e.1).collect();
-            kinds.sort_unstable();
-            kinds.dedup();
-            if kinds.len() > 1 {
-                failures.push(format!(
-                    "the lookup {} has extension subtables of the types {kinds:?}",
-                    lookup.index
-                ));
-            }
-        }
-        Ok(failures)
-    },
+    check: |font| extension_types_same(font, b"GSUB", EXTENSION),
 };
 
 pub(crate) const REVERSE_SUBSTITUTES_MATCH_COVERAGE: Rule = Rule {
