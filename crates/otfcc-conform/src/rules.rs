@@ -1,5 +1,6 @@
 pub(crate) mod cff;
 pub(crate) mod cmap;
+pub(crate) mod context;
 pub(crate) mod gdef;
 pub(crate) mod glyf;
 pub(crate) mod gsub;

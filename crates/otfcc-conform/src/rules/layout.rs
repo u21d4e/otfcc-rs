@@ -5,7 +5,7 @@ use super::gdef::Gdef;
 use crate::sfnt::Sfnt;
 use crate::{Checked, Document, Outcome, Requirement, Rule, Source};
 
-const fn section(section: &'static str) -> Source {
+pub(crate) const fn section(section: &'static str) -> Source {
     Source {
         document: Document::OpenType,
         chapter: "chapter2",
@@ -78,6 +78,16 @@ impl<'a> Table<'a> {
             .collect()
     }
 
+    /// The format and the extensionLookupType of the extension subtable at
+    /// `at`, and where the subtable it points to starts.
+    pub fn extension(&self, at: usize) -> Result<((u16, u16), usize), Outcome> {
+        let offset = usize::try_from(self.u32(at + 4)?).unwrap_or(usize::MAX);
+        Ok((
+            (self.u16(at)?, self.u16(at + 2)?),
+            at.saturating_add(offset),
+        ))
+    }
+
     /// The tag and the offset of each record of the list at `at`: a count,
     /// then the records.
     fn tagged(&self, at: usize) -> Result<Vec<(String, usize)>, Outcome> {
@@ -128,7 +138,7 @@ const USE_MARK_FILTERING_SET: u16 = 0x0010;
 
 /// The lists of a `GSUB` or `GPOS` table.
 pub(crate) struct Layout {
-    name: String,
+    pub name: String,
     scripts: Vec<Script>,
     /// The LangSys tables of every script.
     systems: Vec<LangSys>,
@@ -600,23 +610,40 @@ impl ClassDef {
 /// The ranges of each table of format 2, each with where the table is.
 type Ranges = Vec<(String, Vec<[u16; 3]>)>;
 
-/// The Coverage tables the rules reach, each with where it is: those of
-/// the `GDEF` table, and those of the `GSUB` subtables that
-/// [`super::gsub`] reads.
-fn coverages(font: &Sfnt<'_>) -> Result<Vec<(String, Coverage)>, Outcome> {
+/// Tables of one kind, each with where it is.
+type Placed<T> = Vec<(String, T)>;
+
+/// The Coverage and the ClassDef tables the rules reach, each with where
+/// it is: those of the `GDEF` table, of the `GSUB` subtables that
+/// [`super::gsub`] reads, and of the contextual subtables of `GSUB` and
+/// `GPOS`.
+fn shared(font: &Sfnt<'_>) -> Result<(Placed<Coverage>, Placed<ClassDef>), Outcome> {
     let gdef = Gdef::find(font)?;
-    let gsub = super::gsub::coverages(font)?;
-    if gdef.is_none() && gsub.is_none() {
+    let contexts = super::context::find(font)?;
+    if gdef.is_none() && contexts.is_none() {
         return Err(Outcome::NotApplicable(
-            "the font has neither a 'GDEF' nor a 'GSUB' table".to_owned(),
+            "the font has no 'GDEF', 'GSUB' or 'GPOS' table".to_owned(),
         ));
     }
-    let mut found = match gdef {
-        Some(gdef) => gdef.coverages()?,
-        None => Vec::new(),
+    let (mut coverages, mut class_defs) = match gdef {
+        Some(gdef) => (gdef.coverages()?, gdef.class_defs()?),
+        None => (Vec::new(), Vec::new()),
     };
-    found.extend(gsub.into_iter().flatten());
-    Ok(found)
+    coverages.extend(super::gsub::coverages(font)?.into_iter().flatten());
+    for context in contexts.into_iter().flatten() {
+        let place = context.place;
+        for (index, coverage) in context.coverages.into_iter().enumerate() {
+            coverages.push((format!("the Coverage table {index} of {place}"), coverage));
+        }
+        for (index, class_def) in context.class_defs.into_iter().enumerate() {
+            class_defs.push((format!("the ClassDef table {index} of {place}"), class_def));
+        }
+    }
+    Ok((coverages, class_defs))
+}
+
+fn coverages(font: &Sfnt<'_>) -> Result<Vec<(String, Coverage)>, Outcome> {
+    Ok(shared(font)?.0)
 }
 
 /// The ranges of each Coverage table of format 2.
@@ -630,11 +657,10 @@ fn coverage_ranges(font: &Sfnt<'_>) -> Result<Ranges, Outcome> {
         .collect())
 }
 
-/// The ranges of each ClassDef table of format 2 the rules reach: those of
-/// the `GDEF` table.
+/// The ranges of each ClassDef table of format 2.
 fn class_ranges(font: &Sfnt<'_>) -> Result<Ranges, Outcome> {
-    Ok(Gdef::need(font)?
-        .class_defs()?
+    Ok(shared(font)?
+        .1
         .into_iter()
         .filter_map(|(place, class_def)| match class_def {
             ClassDef::Ranges(ranges) => Some((place, ranges)),
@@ -752,8 +778,8 @@ pub(crate) const CLASS_DEF_FORMAT: Rule = Rule {
     summary: "The format of a ClassDef table is 1 or 2.",
     quote: "The ClassDef table can have either of two formats",
     check: |font| {
-        Ok(Gdef::need(font)?
-            .class_defs()?
+        Ok(shared(font)?
+            .1
             .iter()
             .filter_map(|(place, class_def)| match class_def {
                 ClassDef::Unknown(format) => Some(format!("{place} has the format {format}")),
