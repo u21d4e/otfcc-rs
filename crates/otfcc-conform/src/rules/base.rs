@@ -48,6 +48,9 @@ struct Axis {
     records: Vec<(String, bool)>,
     scripts: Vec<Script>,
     coords: Vec<Coord>,
+    /// Where each Device or VariationIndex table of the BaseCoord tables
+    /// starts in the table.
+    devices: Vec<usize>,
 }
 
 impl Axis {
@@ -65,6 +68,12 @@ impl Axis {
         }
         let at = base + offset;
         let format = table.u16(at)?;
+        if format == 3 {
+            let device = table.offset(at + 4)?;
+            if device != 0 {
+                self.devices.push(at + device);
+            }
+        }
         self.coords.push(Coord {
             place: format!("a BaseCoord table of {place}"),
             format,
@@ -138,6 +147,7 @@ impl Axis {
             records: Vec::new(),
             scripts: Vec::new(),
             coords: Vec::new(),
+            devices: Vec::new(),
         };
         let baselines = table.offset(at)?;
         if baselines != 0 {
@@ -177,6 +187,18 @@ fn axes(font: &Sfnt<'_>) -> Result<Vec<Axis>, Outcome> {
         }
     }
     Ok(axes)
+}
+
+/// Where each Device or VariationIndex table of the BaseCoord tables
+/// starts in the `BASE` table, if the font has one.
+pub(crate) fn devices(font: &Sfnt<'_>) -> Result<Vec<usize>, Outcome> {
+    if !font.has(b"BASE") {
+        return Ok(Vec::new());
+    }
+    Ok(axes(font)?
+        .into_iter()
+        .flat_map(|axis| axis.devices)
+        .collect())
 }
 
 /// What `report` says of each Axis table.

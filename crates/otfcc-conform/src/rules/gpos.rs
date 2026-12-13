@@ -48,7 +48,37 @@ pub(crate) struct Body {
     /// with the highest class of its ClassDef table: 0 for a table the
     /// subtable does not have, and `None` for one of an unknown format.
     classes: Vec<(u16, Option<u16>)>,
+    /// Where each Device or VariationIndex table of the ValueRecords
+    /// starts in the table.
+    pub devices: Vec<usize>,
 }
+
+/// Adds to `devices` where the Device tables of the ValueRecord of
+/// `format` at `at` start: its offsets are from `base`.
+fn value_devices(
+    table: &Table<'_>,
+    base: usize,
+    at: usize,
+    format: u16,
+    devices: &mut Vec<usize>,
+) -> Result<(), Outcome> {
+    let mut field = at;
+    for bit in 0..8 {
+        if format & (1 << bit) == 0 {
+            continue;
+        }
+        if bit >= 4 {
+            let offset = table.offset(field)?;
+            if offset != 0 {
+                devices.push(base + offset);
+            }
+        }
+        field += 2;
+    }
+    Ok(())
+}
+
+const DEVICES: u16 = 0x00F0;
 
 /// The size in bytes of a ValueRecord of `format`.
 fn value_size(format: u16) -> usize {
@@ -64,14 +94,29 @@ impl Body {
             entries: None,
             pair_sets: Vec::new(),
             classes: Vec::new(),
+            devices: Vec::new(),
         };
+        let first = body.value_formats[0];
         if kind == SINGLE {
-            if format == 2 {
-                body.entries = Some(usize::from(table.u16(at + 6)?));
+            let records = if format == 2 {
+                let records = usize::from(table.u16(at + 6)?);
+                body.entries = Some(records);
+                (0..records)
+                    .map(|index| at + 8 + value_size(first) * index)
+                    .collect()
+            } else {
+                vec![at + 6]
+            };
+            if first & DEVICES != 0 {
+                for record in records {
+                    value_devices(table, at, record, first, &mut body.devices)?;
+                }
             }
             return Ok(body);
         }
-        body.value_formats.push(table.u16(at + 6)?);
+        let second = table.u16(at + 6)?;
+        body.value_formats.push(second);
+        let has_devices = (first | second) & DEVICES != 0;
         if format == 2 {
             for field in [at + 8, at + 10] {
                 let count = table.u16(field + 4)?;
@@ -83,6 +128,16 @@ impl Body {
                 let class_def = ClassDef::read(table, at + offset)?;
                 body.classes.push((count, class_def.highest()));
                 body.class_defs.push(class_def);
+            }
+            if has_devices {
+                let records = usize::from(table.u16(at + 12)?) * usize::from(table.u16(at + 14)?);
+                let size = value_size(first) + value_size(second);
+                for index in 0..records {
+                    let record = at + 16 + size * index;
+                    value_devices(table, at, record, first, &mut body.devices)?;
+                    let record = record + value_size(first);
+                    value_devices(table, at, record, second, &mut body.devices)?;
+                }
             }
             return Ok(body);
         }
@@ -96,9 +151,17 @@ impl Body {
         body.entries = Some(sets.len());
         for offset in sets {
             let set = at + usize::from(offset);
-            let glyphs = (0..usize::from(table.u16(set)?))
+            let glyphs: Vec<u16> = (0..usize::from(table.u16(set)?))
                 .map(|index| table.u16(set + 2 + record * index))
                 .collect::<Result<_, _>>()?;
+            if has_devices {
+                for index in 0..glyphs.len() {
+                    let values = set + 4 + record * index;
+                    value_devices(table, set, values, first, &mut body.devices)?;
+                    let values = values + value_size(first);
+                    value_devices(table, set, values, second, &mut body.devices)?;
+                }
+            }
             body.pair_sets.push(glyphs);
         }
         Ok(body)

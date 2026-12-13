@@ -129,6 +129,27 @@ impl<'a> Gdef<'a> {
         Ok(Some((coverage, ligatures)))
     }
 
+    /// Where each Device or VariationIndex table of the caret values
+    /// starts in the table.
+    pub fn devices(&self) -> Result<Vec<usize>, Outcome> {
+        if self.lig_carets == 0 {
+            return Ok(Vec::new());
+        }
+        let mut devices = Vec::new();
+        for ligature in self.list(self.lig_carets)?.1 {
+            for offset in self.table.u16s(ligature + 2, self.table.u16(ligature)?)? {
+                let caret = ligature + usize::from(offset);
+                if self.table.u16(caret)? == 3 {
+                    let device = self.table.offset(caret + 4)?;
+                    if device != 0 {
+                        devices.push(caret + device);
+                    }
+                }
+            }
+        }
+        Ok(devices)
+    }
+
     /// The Coverage tables of the table, each with where it is.
     pub fn coverages(&self) -> Result<Vec<(String, Coverage)>, Outcome> {
         let mut found = Vec::new();
