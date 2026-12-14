@@ -155,7 +155,10 @@ fn good_gdef() -> Gdef {
         attach_list: Some(attach_list(coverage1(&[0, 1]), &[&[1, 4], &[2]])),
         lig_carets: Some(lig_caret_list(
             ranges(&[[0, 1, 0]]),
-            &[&[words(&[1, 100]), words(&[3, 200, 0])], &[words(&[2, 5])]],
+            &[
+                &[words(&[1, 100]), words(&[3, 200, 6, 12, 12, 1, 0])],
+                &[words(&[2, 5])],
+            ],
         )),
         mark_classes: Some(words(&[1, 0, 2, 0, 1])),
         mark_sets: Some(mark_glyph_sets(&[coverage1(&[1])])),
@@ -539,7 +542,7 @@ fn a_caret_value_format_other_than_the_three_fails() {
 #[test]
 fn caret_values_out_of_order_fail() {
     let low = words(&[1, 100]);
-    let high = words(&[3, 200, 0]);
+    let high = words(&[3, 200, 6, 12, 12, 1, 0]);
     assert_eq!(
         carets(coverage1(&[0]), &[&[high.clone(), low.clone()]]),
         ["gdef/caret-values-sorted"]

@@ -125,6 +125,7 @@ pub static RULES: &[Rule] = &[
     rules::sfnt::SEARCH_FIELDS,
     rules::sfnt::TABLE_CHECKSUM,
     rules::sfnt::CHECKSUM_ADJUSTMENT,
+    rules::null::OFFSET_NOT_NULL,
     rules::head::VERSION,
     rules::head::MAGIC_NUMBER,
     rules::head::FLAGS_RESERVED,

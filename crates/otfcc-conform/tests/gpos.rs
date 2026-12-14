@@ -117,7 +117,7 @@ fn good_subtables_pass() {
             2,
             &[good_pair1(), pair2(two(), [classes(), classes()], [3, 3])],
         ),
-        lookup_of(3, &[words(&[1, 0, 0])]),
+        lookup_of(3, &[words(&[1, 6, 0, 1, 0])]),
         lookup_of(
             9,
             &[
@@ -180,7 +180,7 @@ fn a_subtable_format_the_type_does_not_have_fails() {
         assert_eq!(gpos(kind, &[words(&[3, 0])]), ["gpos/subtable-format"]);
     }
     for kind in [3, 4, 5, 6] {
-        assert_eq!(gpos(kind, &[words(&[1, 0])]), NONE);
+        assert!(!gpos(kind, &[words(&[1, 0])]).contains(&"gpos/subtable-format"));
         assert_eq!(gpos(kind, &[words(&[2, 0])]), ["gpos/subtable-format"]);
     }
 }
