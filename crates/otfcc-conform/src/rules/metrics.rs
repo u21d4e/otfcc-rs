@@ -1,5 +1,5 @@
 //! Rules of the `hhea`, `hmtx` and `maxp` chapters.
-use crate::rules::{glyf, loca};
+use crate::rules::{cff, glyf, loca};
 use crate::sfnt::{Sfnt, u16_at, u32_at};
 use crate::{Document, Outcome, Requirement, Rule, Source};
 
@@ -335,5 +335,39 @@ pub(crate) const EMPTY_GLYPH_LSB_ZERO: Rule = Rule {
                 format!("glyph {glyph} is empty and has a left side bearing of {lsb}")
             })
             .collect())
+    },
+};
+
+pub(crate) const CFF_LSB_MATCHES_X_MIN: Rule = Rule {
+    id: "hmtx/cff-lsb-matches-x-min",
+    source: HMTX,
+    requirement: Requirement::Should,
+    summary: "In a font with a 'CFF ' table, the left side bearing of a glyph should be the least x of the outline its charstring draws, to the integer on either side.",
+    quote: "font production tools should ensure that the left side bearing values in the 'hmtx' table match the implicit xMin values reflected in the CharString data",
+    check: |font| {
+        if !font.has(b"CFF ") && font.has(b"CFF2") {
+            return Err(Outcome::Undecided(
+                "the charstrings of 'CFF2' are not followed".to_owned(),
+            ));
+        }
+        let x_mins = cff::x_mins(font)?;
+        let horizontal = horizontal(font)?;
+        let mut failures = Vec::new();
+        let mut unread = None;
+        for (glyph, (x_min, &(_, lsb))) in x_mins.iter().zip(&horizontal).enumerate() {
+            match x_min {
+                Ok(Some(x_min)) if (f64::from(lsb) - x_min).abs() >= 1.0 => failures.push(format!(
+                    "glyph {glyph} has a left side bearing of {lsb} and an outline that starts at {x_min}"
+                )),
+                Ok(_) => {}
+                Err(why) => {
+                    unread.get_or_insert_with(|| format!("the charstring of glyph {glyph}: {why}"));
+                }
+            }
+        }
+        match unread {
+            Some(why) if failures.is_empty() => Err(Outcome::Undecided(why)),
+            _ => Ok(failures),
+        }
     },
 };

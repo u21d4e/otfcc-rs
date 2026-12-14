@@ -4,6 +4,7 @@ use crate::cff::{
     CHARSET, CHARSTRING_TYPE, CHARSTRINGS, Cff, DictError, DictKind, ENCODING, Entry, FD_SELECT,
     Operator, PRIVATE, ROS, SYNTHETIC_BASE, has_reserved_nibble, operands, read_dict,
 };
+use crate::charstring::{self, Subroutines};
 use crate::sfnt::Sfnt;
 use crate::{Checked, Document, Outcome, Requirement, Rule, Source};
 use otfcc_binary::{FontReader, ReadError};
@@ -165,6 +166,51 @@ fn charstrings(cff: &Cff<'_>, top: &[Entry]) -> Result<u16, Outcome> {
             "the CharStrings offset {offset} points outside 'CFF '"
         ))
     })
+}
+
+/// For each glyph, the least x of the outline its charstring draws, `None`
+/// when it draws nothing, or why the charstring could not be followed.
+pub(crate) fn x_mins(font: &Sfnt<'_>) -> Result<Vec<Result<Option<f64>, String>>, Outcome> {
+    let cff = Cff::of(font)?;
+    let top = cff.top_entries()?;
+    let Some(&[Some(offset)]) = operands(&top, CHARSTRINGS) else {
+        return Err(undecided("the Top DICT has no CharStrings offset"));
+    };
+    let charstrings = cff
+        .objects_at(offset)
+        .ok_or_else(|| undecided("the CharStrings INDEX could not be read"))?;
+    let global = cff
+        .global_subrs()
+        .ok_or_else(|| undecided("the Global Subr INDEX could not be read"))?;
+    let no_subrs = || undecided("the local subroutines could not be read");
+    let (locals, selected) = if let Some(&[Some(fd_select)]) = operands(&top, FD_SELECT) {
+        let locals = cff
+            .font_dicts(&top)
+            .ok_or_else(|| undecided("the Font DICT INDEX could not be read"))?
+            .iter()
+            .map(|dict| cff.local_subrs(&read_dict(dict).ok()?))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(no_subrs)?;
+        let selected = cff
+            .font_dict_of_glyphs(fd_select, charstrings.len())
+            .filter(|selected| selected.iter().all(|&fd| fd < locals.len()))
+            .ok_or_else(|| undecided("FDSelect does not give each glyph a Font DICT"))?;
+        (locals, selected)
+    } else {
+        let local = cff.local_subrs(&top).ok_or_else(no_subrs)?;
+        (vec![local], vec![0; charstrings.len()])
+    };
+    Ok(charstrings
+        .iter()
+        .zip(selected)
+        .map(|(charstring, fd)| {
+            let subroutines = Subroutines {
+                global: &global,
+                local: &locals[fd],
+            };
+            charstring::x_min(charstring, &subroutines)
+        })
+        .collect())
 }
 
 pub(crate) const FONT_NAME_CHARACTERS: Rule = Rule {

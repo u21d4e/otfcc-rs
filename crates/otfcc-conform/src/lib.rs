@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod cff;
+mod charstring;
 mod rules;
 mod sfnt;
 
@@ -146,6 +147,7 @@ pub static RULES: &[Rule] = &[
     rules::metrics::HMTX_LENGTH,
     rules::metrics::LSB_EQUALS_X_MIN,
     rules::metrics::EMPTY_GLYPH_LSB_ZERO,
+    rules::metrics::CFF_LSB_MATCHES_X_MIN,
     rules::metrics::MAXP_VERSION_MATCHES_OUTLINES,
     rules::maxp::MAX_POINTS,
     rules::maxp::MAX_CONTOURS,
