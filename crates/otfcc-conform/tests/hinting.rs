@@ -85,3 +85,75 @@ fn a_font_without_the_tables_is_not_checked() {
         assert!(matches!(outcome(&font, rule), Outcome::NotApplicable(_)));
     }
 }
+
+/// An `MVAR` table with a value record of `size` bytes for each of `tags`.
+fn mvar(size: u16, tags: &[&[u8; 4]]) -> Vec<u8> {
+    let count = u16::try_from(tags.len()).unwrap();
+    let mut table = words(&[1, 0, 0, size, count, 12 + size * count]);
+    for (index, tag) in tags.iter().enumerate() {
+        let mut record = tag.to_vec();
+        record.extend(words(&[0, u16::try_from(index).unwrap()]));
+        record.resize(usize::from(size), 0);
+        table.extend(record);
+    }
+    table
+}
+
+/// What a font breaks that has a `gasp` table of `ranges` records and the
+/// table `mvar`.
+fn varied(ranges: u16, mvar: Vec<u8>) -> Vec<u8> {
+    let mut gasp = vec![1, ranges];
+    for index in 1..ranges {
+        gasp.extend([8 * index, 2]);
+    }
+    gasp.extend([0xFFFF, 3]);
+    let mut tables = truetype();
+    tables.push((*b"gasp", words(&gasp)));
+    tables.push((*b"MVAR", mvar));
+    truetype_font(tables)
+}
+
+#[test]
+fn mvar_records_for_every_gasp_range_but_the_last_pass() {
+    assert_eq!(failures(&varied(3, mvar(8, &[b"gsp0", b"gsp1"]))), NONE);
+    assert_eq!(failures(&varied(1, mvar(8, &[b"hasc"]))), NONE);
+    assert_eq!(
+        failures(&varied(2, mvar(10, &[b"gsp0", b"hasc", b"hdsc"]))),
+        NONE
+    );
+}
+
+#[test]
+fn as_many_mvar_records_as_gasp_ranges_fail() {
+    let rule = ["gasp/mvar-records"];
+    assert_eq!(failures(&varied(2, mvar(8, &[b"gsp0", b"gsp1"]))), rule);
+    assert_eq!(failures(&varied(1, mvar(8, &[b"gsp0", b"hasc"]))), rule);
+    assert_eq!(
+        failures(&varied(2, mvar(10, &[b"gsp0", b"gsp1", b"hasc"]))),
+        rule
+    );
+}
+
+#[test]
+fn gasp_ranges_are_not_counted_against_mvar_without_one() {
+    let font = {
+        let mut tables = truetype();
+        tables.push((*b"gasp", words(&[1, 1, 0xFFFF, 3])));
+        truetype_font(tables)
+    };
+    assert!(matches!(
+        outcome(&font, "gasp/mvar-records"),
+        Outcome::NotApplicable(_)
+    ));
+}
+
+#[test]
+fn an_mvar_table_too_short_for_its_records_is_not_judged() {
+    let mut table = mvar(8, &[b"gsp0", b"gsp1"]);
+    table.truncate(20);
+    let font = varied(2, table);
+    assert!(matches!(
+        outcome(&font, "gasp/mvar-records"),
+        Outcome::Undecided(_)
+    ));
+}

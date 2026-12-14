@@ -188,6 +188,7 @@ pub static RULES: &[Rule] = &[
     rules::hinting::GASP_LAST_RANGE_SENTINEL,
     rules::hinting::GASP_BEHAVIOR_RESERVED,
     rules::hinting::GASP_VERSION_1_FLAGS,
+    rules::hinting::GASP_MVAR_RECORDS,
     rules::hinting::CVT_LENGTH,
     rules::layout::SCRIPT_RECORDS_SORTED,
     rules::layout::DFLT_DEFAULT_LANG_SYS,
