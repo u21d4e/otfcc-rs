@@ -270,6 +270,59 @@ pub(crate) const WINDOWS_UTF16: Rule = Rule {
     check: |font| utf16_rule(font, 3),
 };
 
+/// Whether `string` is made of the single bytes and the pairs of a lead
+/// and a trail byte that the code page of the Windows `encoding` 3, 4 or 5
+/// has. The ranges are those of Microsoft's tables CP936.TXT, CP950.TXT and
+/// CP949.TXT; whether a pair in them has a character is not looked at.
+fn keeps_code_page(encoding: u16, string: &[u8]) -> bool {
+    let trail = |byte: u8| match encoding {
+        3 => matches!(byte, 0x40..=0x7E | 0x80..=0xFE),
+        4 => matches!(byte, 0x40..=0x7E | 0xA1..=0xFE),
+        _ => matches!(byte, 0x41..=0x5A | 0x61..=0x7A | 0x81..=0xFE),
+    };
+    let mut bytes = string.iter().copied();
+    while let Some(byte) = bytes.next() {
+        let kept = match byte {
+            0x00..=0x7F => true,
+            0x80 => encoding == 3,
+            0x81..=0xFE => bytes.next().is_some_and(trail),
+            0xFF => false,
+        };
+        if !kept {
+            return false;
+        }
+    }
+    true
+}
+
+pub(crate) const WINDOWS_CODE_PAGES: Rule = Rule {
+    id: "name/windows-code-pages",
+    source: name("Windows platform (platform ID= 3)"),
+    requirement: Requirement::Should,
+    summary: "A string for the Windows platform under encoding ID 3, 4 or 5 should be made of the single bytes and the lead and trail bytes of code page 936, 950 or 949.",
+    quote: "If a font has records for encoding IDs 3, 4 or 5, the corresponding string data should be encoded using code pages 936, 950 and 949, respectively.",
+    check: |font| {
+        let names = Names::of(font)?;
+        let records: Vec<&Record> = names
+            .records
+            .iter()
+            .filter(|record| record.platform == 3 && matches!(record.encoding, 3..=5))
+            .collect();
+        if records.is_empty() {
+            return Err(Outcome::NotApplicable(
+                "'name' has no record for the Windows platform under encoding ID 3, 4 or 5"
+                    .to_owned(),
+            ));
+        }
+        Ok(records
+            .into_iter()
+            .filter_map(|record| Some((record, names.string(record)?)))
+            .filter(|(record, string)| !keeps_code_page(record.encoding, string))
+            .map(|(record, _)| record.describe())
+            .collect())
+    },
+};
+
 pub(crate) const LANGUAGE_TAG_UTF16: Rule = Rule {
     id: "name/language-tag-utf16",
     source: name("Naming table version 1"),
