@@ -1,4 +1,5 @@
 //! Rules of the `post` chapter.
+use crate::rules::metrics::long_metrics;
 use crate::sfnt::{Sfnt, u16_at, u32_at};
 use crate::{Document, Outcome, Requirement, Rule, Source};
 use otfcc_binary::FontReader;
@@ -125,5 +126,38 @@ pub(crate) const GLYPH_NAME_LENGTH: Rule = Rule {
             }
         }
         Ok(failures)
+    },
+};
+
+pub(crate) const IS_FIXED_PITCH: Rule = Rule {
+    id: "post/is-fixed-pitch",
+    source: post("Header"),
+    requirement: Requirement::Defined,
+    summary: "isFixedPitch is not zero when every glyph has the same advance width; a font whose advance widths differ is not judged.",
+    quote: "Set to 0 if the font is proportionally spaced, non-zero if the font is not proportionally spaced",
+    check: |font| {
+        let is_fixed_pitch = u32_at(font.need(b"post", HEADER)?, 12);
+        let metrics = long_metrics(font, b"hhea", b"hmtx")?;
+        let advance = match metrics.as_slice() {
+            [(first, _), rest @ ..]
+                if *first != 0
+                    && !rest.is_empty()
+                    && rest.iter().all(|(other, _)| other == first) =>
+            {
+                *first
+            }
+            _ => {
+                return Err(Outcome::NotApplicable(
+                    "the glyphs do not all have one advance width that is not zero".to_owned(),
+                ));
+            }
+        };
+        Ok(if is_fixed_pitch == 0 {
+            vec![format!(
+                "isFixedPitch is 0, and every glyph has the advance width {advance}"
+            )]
+        } else {
+            Vec::new()
+        })
     },
 };

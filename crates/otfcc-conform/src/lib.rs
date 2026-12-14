@@ -286,6 +286,7 @@ pub static RULES: &[Rule] = &[
     rules::post::VERSION,
     rules::post::VERSION_DEPRECATED,
     rules::post::VERSION_WITH_CFF,
+    rules::post::IS_FIXED_PITCH,
     rules::post::NUM_GLYPHS_MATCHES_MAXP,
     rules::post::GLYPH_NAME_LENGTH,
     rules::os2::VERSION,

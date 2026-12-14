@@ -310,3 +310,46 @@ fn a_height_of_a_letter_the_font_has_passes() {
         );
     }
 }
+
+/// A font whose two glyphs have the advance widths `advances`, and whose
+/// `post` table has `is_fixed_pitch`.
+fn spaced(advances: [u16; 2], is_fixed_pitch: u32) -> Vec<u8> {
+    let mut tables = truetype();
+    put_u16(table(&mut tables, b"hmtx"), 0, advances[0]);
+    put_u16(table(&mut tables, b"hmtx"), 4, advances[1]);
+    put_u32(table(&mut tables, b"post"), 12, is_fixed_pitch);
+    truetype_font(tables)
+}
+
+/// The rules `font` breaks, but for those about the greatest advance width.
+fn spacing_failures(font: &[u8]) -> Vec<&'static str> {
+    let mut broken = failures(font);
+    broken.retain(|id| !id.contains("advance-width-max") && !id.contains("avg-char-width"));
+    broken
+}
+
+#[test]
+fn glyphs_of_one_advance_width_fail_without_is_fixed_pitch() {
+    assert_eq!(
+        spacing_failures(&spaced([600, 600], 0)),
+        ["post/is-fixed-pitch"]
+    );
+    assert_eq!(spacing_failures(&spaced([600, 600], 1)), NONE);
+    assert_eq!(spacing_failures(&spaced([600, 600], 0xFFFF_FFFF)), NONE);
+}
+
+#[test]
+fn is_fixed_pitch_is_not_judged_when_the_advance_widths_differ() {
+    for is_fixed_pitch in [0, 1] {
+        let font = spaced([600, 500], is_fixed_pitch);
+        assert_eq!(spacing_failures(&font), NONE);
+        assert!(matches!(
+            outcome(&font, "post/is-fixed-pitch"),
+            Outcome::NotApplicable(_)
+        ));
+    }
+    assert!(matches!(
+        outcome(&spaced([0, 0], 0), "post/is-fixed-pitch"),
+        Outcome::NotApplicable(_)
+    ));
+}
