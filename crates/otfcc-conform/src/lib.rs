@@ -313,6 +313,7 @@ pub static RULES: &[Rule] = &[
     rules::name::STRINGS_IN_TABLE,
     rules::name::UNICODE_UTF16,
     rules::name::WINDOWS_UTF16,
+    rules::name::WINDOWS_CODE_PAGES,
     rules::name::LANGUAGE_TAG_UTF16,
     rules::name::LANGUAGE_TAG_BCP47,
     rules::name::RESERVED_NAME_IDS,

@@ -379,3 +379,51 @@ fn a_language_tag_that_is_not_utf16_is_left_to_its_own_rule() {
     });
     assert_eq!(font, ["name/language-tag-utf16"]);
 }
+
+/// What a font breaks that has the string `bytes` as name ID 300 for the
+/// Windows platform under `encoding`, but for the rule that its `cmap`
+/// table has no subtable for that encoding.
+fn code_page(encoding: u16, bytes: &[u8]) -> Vec<&'static str> {
+    let mut broken = breaks(&[(3, encoding, 0x0409, 300, bytes.to_vec())]);
+    broken.retain(|&id| id != "name/windows-encoding-matches-cmap");
+    broken
+}
+
+#[test]
+fn a_string_that_keeps_the_byte_ranges_of_its_code_page_passes() {
+    // U+4E2D U+6587 in code page 936, U+4E2D in 950 and U+D55C in 949.
+    assert_eq!(code_page(3, &[0xD6, 0xD0, 0xCE, 0xC4]), NONE);
+    assert_eq!(code_page(3, b"Regular"), NONE);
+    assert_eq!(code_page(3, &[0x80, 0x81, 0x40, 0xFE, 0xFE]), NONE);
+    assert_eq!(code_page(4, &[b'A', 0xA4, 0xA4, 0x81, 0x7E]), NONE);
+    assert_eq!(code_page(5, &[0xC7, 0xD1, b'a', 0x81, 0x41]), NONE);
+    assert_eq!(code_page(5, &[]), NONE);
+}
+
+#[test]
+fn a_lead_byte_without_a_trail_byte_of_its_code_page_fails() {
+    let rule = ["name/windows-code-pages"];
+    for encoding in [3, 4, 5] {
+        assert_eq!(code_page(encoding, &[b'A', 0xC7]), rule, "{encoding}");
+        assert_eq!(code_page(encoding, &[0xC7, 0x30]), rule, "{encoding}");
+        assert_eq!(code_page(encoding, &[0xC7, 0xFF]), rule, "{encoding}");
+        assert_eq!(code_page(encoding, &[0xFF]), rule, "{encoding}");
+    }
+    assert_eq!(code_page(3, &[0xD6, 0x7F]), rule);
+    assert_eq!(code_page(4, &[0xA4, 0x80]), rule);
+    assert_eq!(code_page(4, &[0xA4, 0xA0]), rule);
+    assert_eq!(code_page(4, &[0x80]), rule);
+    assert_eq!(code_page(5, &[0xC7, 0x40]), rule);
+    assert_eq!(code_page(5, &[0xC7, 0x5B]), rule);
+    assert_eq!(code_page(5, &[0xC7, 0x7B]), rule);
+    assert_eq!(code_page(5, &[0x80]), rule);
+}
+
+#[test]
+fn the_code_pages_are_not_asked_of_other_encodings() {
+    assert_eq!(code_page(1, &[0xC7, 0x30]), NONE);
+    assert!(matches!(
+        outcome(&truetype_font(truetype()), "name/windows-code-pages"),
+        Outcome::NotApplicable(_)
+    ));
+}
