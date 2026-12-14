@@ -225,13 +225,13 @@ fn a_rule_set_offset_of_null_is_a_set_the_subtable_does_not_have() {
 }
 
 #[test]
-fn a_class_def_offset_of_null_is_a_table_the_subtable_does_not_have() {
+fn a_class_def_offset_of_null_breaks_only_the_rule_about_null_offsets() {
     let set = || rule_set(&[chained_rule(1, &[], &[])]);
     let class_defs = [classes(), classes(), classes()];
     let mut subtable = listed(2, two(), &class_defs, &[set(), set(), set()]);
     put_u16(&mut subtable, 4, 0);
     put_u16(&mut subtable, 8, 0);
-    assert_eq!(gsub(true, subtable), NONE);
+    assert_eq!(gsub(true, subtable), ["otff/offset-not-null"]);
 }
 
 #[test]

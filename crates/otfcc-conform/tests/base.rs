@@ -192,7 +192,10 @@ fn a_script_record_without_a_script_table_fails() {
     let list = table.len() - good_script().len() - 8;
     assert_eq!(&table[list + 2..list + 6], b"latn");
     put_u16(&mut table, list + 6, 0);
-    assert_eq!(failures(&font(table)), ["base/script-offset"]);
+    assert_eq!(
+        failures(&font(table)),
+        ["otff/offset-not-null", "base/script-offset"]
+    );
 }
 
 #[test]

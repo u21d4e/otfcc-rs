@@ -15,6 +15,7 @@ pub(crate) mod loca;
 pub(crate) mod maxp;
 pub(crate) mod metrics;
 pub(crate) mod name;
+pub(crate) mod null;
 pub(crate) mod os2;
 pub(crate) mod post;
 pub(crate) mod sfnt;

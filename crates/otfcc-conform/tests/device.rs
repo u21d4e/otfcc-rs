@@ -179,7 +179,9 @@ fn the_device_tables_of_pair_adjustments_are_read() {
         10,
         &set,
     );
+    let class_def = words(&[2, 0]);
     let classes = with(words(&[2, 0, 0x0011, 0, 0, 0, 1, 1, 5, 0]), 2, &coverage);
+    let classes = with(with(classes, 8, &class_def), 10, &class_def);
     let second = with(classes, 18, &words(&BAD));
     for subtable in [first, second] {
         assert_eq!(
