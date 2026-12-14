@@ -412,6 +412,11 @@ pub struct CffParts {
     /// The Private DICT of the Top DICT; `None` leaves the operator out.
     pub private: Option<Vec<u8>>,
     pub cid: Option<CidParts>,
+    /// The charstring of each glyph; `None` gives every glyph an endchar.
+    pub charstrings: Option<Vec<Vec<u8>>>,
+    pub global_subrs: Vec<Vec<u8>>,
+    /// A Local Subr INDEX to put right after the Private DICTs.
+    pub local_subrs: Option<Vec<Vec<u8>>>,
 }
 
 impl CffParts {
@@ -424,6 +429,9 @@ impl CffParts {
             charset: None,
             private: Some(Vec::new()),
             cid: None,
+            charstrings: None,
+            global_subrs: Vec::new(),
+            local_subrs: None,
         }
     }
 
@@ -448,9 +456,13 @@ impl CffParts {
         let names: Vec<&[u8]> = self.names.iter().map(Vec::as_slice).collect();
         let names = index(&names);
         let strings = index(&[b"one", b"two"]);
-        let subrs = index(&[]);
-        let charstring: &[u8] = &[14];
-        let charstrings = index(&vec![charstring; self.glyphs]);
+        let slices =
+            |objects: &'_ [Vec<u8>]| index(&objects.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let subrs = slices(&self.global_subrs);
+        let charstrings = match &self.charstrings {
+            Some(charstrings) => slices(charstrings),
+            None => slices(&vec![vec![14]; self.glyphs]),
+        };
         let charset = self.charset.clone().unwrap_or_default();
         let fd_select = self.cid.as_ref().map_or(&[][..], |cid| &cid.fd_select);
         let privates: Vec<&Option<Vec<u8>>> = match &self.cid {
@@ -522,6 +534,9 @@ impl CffParts {
         .concat();
         for private in privates.into_iter().flatten() {
             table.extend(private);
+        }
+        if let Some(subrs) = &self.local_subrs {
+            table.extend(slices(subrs));
         }
         table
     }

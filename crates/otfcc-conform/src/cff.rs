@@ -21,6 +21,7 @@ pub(crate) const ROS: Operator = (12, Some(30));
 pub(crate) const ENCODING: Operator = (16, None);
 pub(crate) const FD_ARRAY: Operator = (12, Some(36));
 pub(crate) const FD_SELECT: Operator = (12, Some(37));
+pub(crate) const SUBRS: Operator = (19, None);
 
 /// An operator of a DICT and its operands. An operand that is a real
 /// number is `None`.
@@ -203,6 +204,60 @@ impl<'a> Cff<'a> {
             name: format!("the Private DICT of {owner}"),
             bytes: self.table.get(start..end)?,
         })
+    }
+
+    /// The Global Subr INDEX's objects, if the table holds the INDEX.
+    pub fn global_subrs(&self) -> Option<Vec<&'a [u8]>> {
+        self.indexes.get(3).map(|index| self.objects(index))
+    }
+
+    /// The local subroutines of the Private DICT that `entries` name: none
+    /// when they name no Private DICT or it has no Subrs operator, and
+    /// `None` when the table does not hold what they name.
+    pub fn local_subrs(&self, entries: &[Entry]) -> Option<Vec<&'a [u8]>> {
+        let Some(operands) = operands(entries, PRIVATE) else {
+            return Some(Vec::new());
+        };
+        let &[Some(_), Some(offset)] = operands else {
+            return None;
+        };
+        let private = read_dict(self.private_dict(entries, "")?.bytes).ok()?;
+        match crate::cff::operands(&private, SUBRS) {
+            None => Some(Vec::new()),
+            Some(&[Some(subrs)]) => self.objects_at(offset.checked_add(subrs)?),
+            Some(_) => None,
+        }
+    }
+
+    /// The Font DICT of each of `glyphs` glyphs, by the FDSelect at
+    /// `offset`.
+    pub fn font_dict_of_glyphs(&self, offset: i32, glyphs: usize) -> Option<Vec<usize>> {
+        let mut r = self.reader_at(offset)?;
+        match r.u8().ok()? {
+            0 => Some(
+                r.bytes(glyphs)
+                    .ok()?
+                    .iter()
+                    .map(|&fd| usize::from(fd))
+                    .collect(),
+            ),
+            3 => {
+                let count = r.u16().ok()?;
+                let mut selected = Vec::with_capacity(glyphs);
+                let mut first = usize::from(r.u16().ok()?);
+                for _ in 0..count {
+                    let fd = usize::from(r.u8().ok()?);
+                    let next = usize::from(r.u16().ok()?);
+                    if first != selected.len() || next <= first || next > glyphs {
+                        return None;
+                    }
+                    selected.resize(next, fd);
+                    first = next;
+                }
+                (selected.len() == glyphs).then_some(selected)
+            }
+            _ => None,
+        }
     }
 
     /// The Font DICTs of a CID-keyed font: `None` when the Top DICT names
